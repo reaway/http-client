@@ -1,0 +1,26 @@
+{
+    "name": "reaway/http-client",
+    "description": "HTTP Client implementation using PHP cURL with PSR-7, PSR-17, PSR-18 support",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.0",
+        "ext-curl": "*",
+        "psr/http-message": "^1.0|^2.0",
+        "psr/http-factory": "^1.0",
+        "psr/http-client": "^1.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.0|^10.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "HttpClient\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "HttpClient\\Tests\\": "tests/"
+        }
+    }
+}
