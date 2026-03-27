@@ -13,8 +13,9 @@ use HttpClient\Psr7\Stream;
 class Client implements ClientInterface
 {
     private array $options = [
-        'timeout' => 30,
         'follow_redirects' => true,
+        'timeout' => 30,
+        'connect_timeout' => 10,
         'verify_ssl' => true,
     ];
 
@@ -27,27 +28,39 @@ class Client implements ClientInterface
     {
         $ch = curl_init();
 
-        if ($ch === false) {
-            throw new ClientException('Failed to initialize cURL');
+        $this->configureCurl($ch, $request);
+        $response = curl_exec($ch);
+
+        if ($response === false) {
+            throw new NetworkException(
+                $request,
+                curl_error($ch),
+                curl_errno($ch),
+            );
         }
 
-        try {
-            $this->setCurlOptions($ch, $request);
-            $response = $this->executeRequest($ch);
-        } finally {
-            curl_close($ch);
-        }
+        $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-        return $response;
+        $headerString = substr($response, 0, $headerSize);
+        $bodyString = substr($response, $headerSize);
+
+        $headers = $this->parseHeaders($headerString);
+        $protocolVersion = $this->parseProtocolVersion($headerString);
+
+        $body = Stream::createFromString($bodyString);
+
+        return new Response($httpCode, $headers, $body, $protocolVersion);
     }
 
-    private function setCurlOptions($ch, RequestInterface $request): void
+    private function configureCurl($ch, RequestInterface $request): void
     {
         curl_setopt($ch, CURLOPT_URL, (string)$request->getUri());
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_HEADER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, $this->options['follow_redirects']);
         curl_setopt($ch, CURLOPT_TIMEOUT, $this->options['timeout']);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $this->options['connect_timeout']);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $this->options['verify_ssl']);
         curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $this->options['verify_ssl'] ? 2 : 0);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $request->getMethod());
@@ -66,48 +79,15 @@ class Client implements ClientInterface
         }
     }
 
-    private function executeRequest($ch): ResponseInterface
-    {
-        $result = curl_exec($ch);
-
-        if ($result === false) {
-            $error = curl_error($ch);
-            $errno = curl_errno($ch);
-            throw new ClientException("cURL error ($errno): $error");
-        }
-
-        $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-
-        $headerString = substr($result, 0, $headerSize);
-        $bodyString = substr($result, $headerSize);
-
-        $headers = $this->parseHeaders($headerString);
-        $protocolVersion = $this->parseProtocolVersion($headerString);
-
-        $body = Stream::createFromString($bodyString);
-
-        return new Response($httpCode, $headers, $body, $protocolVersion);
-    }
-
     private function parseHeaders(string $headerString): array
     {
         $headers = [];
         $lines = explode("\r\n", trim($headerString));
 
         foreach ($lines as $line) {
-            if (strpos($line, 'HTTP/') === 0) {
-                continue;
-            }
-
-            $pos = strpos($line, ':');
-            if ($pos !== false) {
-                $name = trim(substr($line, 0, $pos));
-                $value = trim(substr($line, $pos + 1));
-                if (!isset($headers[$name])) {
-                    $headers[$name] = [];
-                }
-                $headers[$name][] = $value;
+            if (str_contains($line, ':')) {
+                [$name, $value] = explode(':', $line, 2);
+                $headers[trim($name)][] = trim($value);
             }
         }
 
