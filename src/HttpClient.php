@@ -18,7 +18,7 @@ use Psr\Http\Message\StreamInterface;
  */
 class HttpClient
 {
-    private ClientInterface $httpClient;
+    private ClientInterface $client;
     private RequestFactoryInterface $requestFactory;
     private StreamFactoryInterface $streamFactory;
 
@@ -27,9 +27,9 @@ class HttpClient
      */
     private array $defaultHeaders = [];
 
-    public function __construct(ClientInterface $httpClient, RequestFactoryInterface $requestFactory, StreamFactoryInterface $streamFactory)
+    public function __construct(ClientInterface $Client, RequestFactoryInterface $requestFactory, StreamFactoryInterface $streamFactory)
     {
-        $this->httpClient = $httpClient;
+        $this->client = $Client;
         $this->requestFactory = $requestFactory;
         $this->streamFactory = $streamFactory;
     }
@@ -78,23 +78,6 @@ class HttpClient
     }
 
     /**
-     * 发送 POST 请求（application/x-www-form-urlencoded数据）
-     *
-     * @param string $url 请求 URL
-     * @param array $form 表单数据
-     * @param array $headers 自定义请求头
-     */
-    public function postForm(string $url, array $form = [], array $headers = []): ResponseInterface
-    {
-        $headers['Content-Type'] = 'application/x-www-form-urlencoded';
-
-        $body = http_build_query($form);
-        $stream = $this->streamFactory->createStream($body);
-
-        return $this->post($url, $stream, $headers);
-    }
-
-    /**
      * 发送 POST 请求（JSON数据）
      *
      * @param string $url 请求URL
@@ -107,6 +90,23 @@ class HttpClient
 
         $json = json_encode($data, $jsonEncodeOptions);
         $stream = $this->streamFactory->createStream($json);
+
+        return $this->post($url, $stream, $headers);
+    }
+
+    /**
+     * 发送 POST 请求（application/x-www-form-urlencoded数据）
+     *
+     * @param string $url 请求 URL
+     * @param array $form 表单数据
+     * @param array $headers 自定义请求头
+     */
+    public function postForm(string $url, array $form = [], array $headers = []): ResponseInterface
+    {
+        $headers['Content-Type'] = 'application/x-www-form-urlencoded';
+
+        $body = http_build_query($form);
+        $stream = $this->streamFactory->createStream($body);
 
         return $this->post($url, $stream, $headers);
     }
@@ -155,7 +155,7 @@ class HttpClient
      */
     public function send(RequestInterface $request): ResponseInterface
     {
-        return $this->httpClient->sendRequest($request);
+        return $this->client->sendRequest($request);
     }
 
     /**

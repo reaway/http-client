@@ -9,7 +9,7 @@ use RuntimeException;
 use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Message\RequestInterface;
 
-final class NetworkException extends RuntimeException implements NetworkExceptionInterface
+class NetworkException extends RuntimeException implements NetworkExceptionInterface
 {
     public function __construct(
         private RequestInterface $request,
